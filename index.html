@@ -136,7 +136,6 @@
   </div>
 
   <script type="module">
-    import { firebaseConfig } from "./firebase-config.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import {
       getAuth,
@@ -154,6 +153,16 @@
       onSnapshot,
       serverTimestamp
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyB7PhPQYaYI_KjBeXhRcJVhy8Nwz5cawmo",
+      authDomain: "hudoori-5d69d.firebaseapp.com",
+      projectId: "hudoori-5d69d",
+      storageBucket: "hudoori-5d69d.firebasestorage.app",
+      messagingSenderId: "67565057240",
+      appId: "1:67565057240:web:5920b4446c71c4eb2613ad",
+      measurementId: "G-8YYVV26BVB"
+    };
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
