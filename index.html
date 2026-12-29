@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>حضوري - الموظف</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --danger: #b91c1c;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .container { max-width: 480px; margin: 0 auto; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+    h1, h2 { margin: 0 0 8px; font-size: 1.25rem; }
+    p.muted { margin: 0 0 16px; color: var(--muted); font-size: 0.92rem; }
+    label { display: block; font-size: 0.9rem; margin-bottom: 6px; font-weight: 600; }
+    input {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 1rem;
+      margin-bottom: 12px;
+      outline: none;
+    }
+    input:focus { border-color: var(--primary); }
+    button {
+      width: 100%;
+      padding: 13px;
+      border: 0;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+      background: var(--primary);
+      margin-bottom: 8px;
+    }
+    button:hover { background: var(--primary-dark); }
+    button.secondary { background: #334155; }
+    button.danger { background: var(--danger); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .status {
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      margin-top: 8px;
+      display: none;
+    }
+    .status.ok { display: block; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .status.err { display: block; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .badge {
+      background: #f0fdfa;
+      color: var(--primary-dark);
+      border: 1px solid #99f6e4;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .log-item {
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 8px;
+      font-size: 0.9rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- شاشة تسجيل الدخول -->
+    <div id="authCard" class="card">
+      <h1>حضوري — بوابة الموظف</h1>
+      <p class="muted">سجّل دخولك بحسابك المعتمد لتسجيل الحضور والانصراف.</p>
+      <form id="loginForm">
+        <label for="email">البريد الإلكتروني</label>
+        <input id="email" type="email" required autocomplete="email" placeholder="employee@example.com" />
+        <label for="password">كلمة المرور</label>
+        <input id="password" type="password" required autocomplete="current-password" placeholder="••••••••" />
+        <button id="loginBtn" type="submit">تسجيل الدخول</button>
+      </form>
+      <div id="authStatus" class="status"></div>
+    </div>
+
+    <!-- شاشة الموظف -->
+    <div id="appSection" class="hidden">
+      <div class="card">
+        <div class="top-bar">
+          <div>
+            <h2 id="userEmail">الموظف</h2>
+            <p class="muted" id="todayDate" style="margin:0;"></p>
+          </div>
+          <span class="badge">متصل</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>تسجيل الحركة</h2>
+        <p class="muted">اختر نوع الحركة ليتم حفظها مباشرة في قاعدة البيانات.</p>
+        <div class="row">
+          <button id="checkInBtn" type="button">تسجيل حضور</button>
+          <button id="checkOutBtn" type="button" class="secondary">تسجيل انصراف</button>
+        </div>
+        <div id="actionStatus" class="status"></div>
+      </div>
+
+      <div class="card">
+        <h2>سجل حركات اليوم</h2>
+        <div id="logsList"><p class="muted">لا توجد حركات مسجلة اليوم بعد.</p></div>
+      </div>
+
+      <button id="logoutBtn" type="button" class="danger">تسجيل الخروج</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { firebaseConfig } from "./firebase-config.js";
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      query,
+      where,
+      orderBy,
+      onSnapshot,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const authCard = document.getElementById("authCard");
+    const appSection = document.getElementById("appSection");
+    const loginForm = document.getElementById("loginForm");
+    const loginBtn = document.getElementById("loginBtn");
+    const authStatus = document.getElementById("authStatus");
+    const actionStatus = document.getElementById("actionStatus");
+    const userEmailEl = document.getElementById("userEmail");
+    const todayDateEl = document.getElementById("todayDate");
+    const logsList = document.getElementById("logsList");
+    const checkInBtn = document.getElementById("checkInBtn");
+    const checkOutBtn = document.getElementById("checkOutBtn");
+    const logoutBtn = document.getElementById("logoutBtn");
+
+    let unsubscribeLogs = null;
+
+    function showStatus(el, msg, isOk = true) {
+      el.textContent = msg;
+      el.className = "status " + (isOk ? "ok" : "err");
+    }
+
+    function getDateKey() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    todayDateEl.textContent = "التاريخ: " + getDateKey();
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      loginBtn.disabled = true;
+      authStatus.className = "status";
+      try {
+        await signInWithEmailAndPassword(auth, email.value.trim(), password.value);
+      } catch (err) {
+        showStatus(authStatus, "تعذر تسجيل الدخول: " + (err.message || err.code), false);
+      } finally {
+        loginBtn.disabled = false;
+      }
+    });
+
+    async function recordAttendance(type) {
+      const user = auth.currentUser;
+      if (!user) return;
+      checkInBtn.disabled = true;
+      checkOutBtn.disabled = true;
+      try {
+        const now = new Date();
+        await addDoc(collection(db, "attendance"), {
+          uid: user.uid,
+          email: user.email,
+          type,
+          dateKey: getDateKey(),
+          localTime: now.toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" }),
+          createdAt: serverTimestamp()
+        });
+        showStatus(actionStatus, type === "check_in" ? "تم تسجيل الحضور بنجاح." : "تم تسجيل الانصراف بنجاح.", true);
+      } catch (err) {
+        showStatus(actionStatus, "فشل الحفظ: " + (err.message || err.code), false);
+      } finally {
+        checkInBtn.disabled = false;
+        checkOutBtn.disabled = false;
+      }
+    }
+
+    checkInBtn.addEventListener("click", () => recordAttendance("check_in"));
+    checkOutBtn.addEventListener("click", () => recordAttendance("check_out"));
+
+    logoutBtn.addEventListener("click", async () => {
+      if (unsubscribeLogs) unsubscribeLogs();
+      await signOut(auth);
+    });
+
+    onAuthStateChanged(auth, (user) => {
+      if (unsubscribeLogs) {
+        unsubscribeLogs();
+        unsubscribeLogs = null;
+      }
+      if (!user) {
+        authCard.classList.remove("hidden");
+        appSection.classList.add("hidden");
+        return;
+      }
+
+      authCard.classList.add("hidden");
+      appSection.classList.remove("hidden");
+      userEmailEl.textContent = user.email || "الموظف";
+
+      const q = query(
+        collection(db, "attendance"),
+        where("uid", "==", user.uid),
+        where("dateKey", "==", getDateKey()),
+        orderBy("createdAt", "desc")
+      );
+
+      unsubscribeLogs = onSnapshot(q, (snap) => {
+        if (snap.empty) {
+          logsList.innerHTML = '<p class="muted">لا توجد حركات مسجلة اليوم بعد.</p>';
+          return;
+        }
+        logsList.innerHTML = "";
+        snap.forEach((doc) => {
+          const d = doc.data();
+          const label = d.type === "check_in" ? "حضور" : "انصراف";
+          const div = document.createElement("div");
+          div.className = "log-item";
+          div.innerHTML = `<strong>${label}</strong><span>${d.localTime || ""}</span>`;
+          logsList.appendChild(div);
+        });
+      }, (err) => {
+        logsList.innerHTML = `<p class="muted">تعذر تحميل السجل: ${err.message}</p>`;
+      });
+    });
+  </script>
+</body>
+</html>
